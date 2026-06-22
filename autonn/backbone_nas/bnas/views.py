@@ -8,7 +8,6 @@ import shutil
 import torch
 import requests
 import multiprocessing
-import json
 import yaml
 
 from django.conf import settings
@@ -21,6 +20,8 @@ from pathlib import Path
 from .net_generator.run_nas import run_nas
 
 from . import models
+
+from tango_shared.status_utils import status_report as _shared_status_report
 
 PROCESSES = []
 COMMON_ROOT = Path('/shared/common/')
@@ -166,27 +167,8 @@ def process_nas(userid, project_id):
     #     print(filename)
 
 def status_report(userid, project_id, status="success"):
-    try:
-        url = 'http://0.0.0.0:8085/status_report'
-        headers = {
-            'Content-Type' : 'text/plain'
-        }
-        payload = {
-            'container_id' : "backbone_nas",
-            'user_id' : userid,
-            'project_id' : project_id,
-            'status' : status
-        }
-        response = requests.get(url, headers=headers, params=payload)
-        print(response.text)
-
-        nasinfo = models.Info.objects.get(userid=userid,
-                                      project_id=project_id)
-        nasinfo.status = "ready"
-        nasinfo.save()
-        PROCESSES.pop(-1)
-    except ValueError as e:
-        print(e)
+    _shared_status_report("backbone_nas", userid, project_id, models.Info,
+                          report_status=status, final_status="ready")
 
 # for Unit Test
 @api_view(['GET'])

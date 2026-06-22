@@ -1,5 +1,4 @@
 import os
-import random
 import warnings
 import multiprocessing as mp
 
@@ -12,9 +11,10 @@ from rest_framework.response import Response
 
 from .models import Info, Node, Edge, Pth
 from .serializers import InfoSerializer, NodeSerializer, EdgeSerializer, PthSerializer
-# Dependencies need to be properly installed in production environment
-from .tango.main.select import run_autonn_cl  
-# from .tango.main.visualize import export_pth, export_yml
+from .tango.main.select import run_autonn_cl
+
+from tango_shared.process_utils import get_process_id, terminate_process
+from tango_shared.status_utils import status_report as _shared_status_report
 
 DEBUG = False
 PROCESSES = {}
@@ -91,13 +91,10 @@ def start(request):
     try:
         if str(info.process_id) in PROCESSES:
             print(f"[AutoNN_CL GET/start] Terminating previous process #{info.process_id}")
-            zombie_process = PROCESSES.pop(str(info.process_id))
-            if zombie_process.is_alive():
-                zombie_process.terminate()
-                zombie_process.join()
+            terminate_process(PROCESSES, info.process_id)
 
         pr = mp.Process(target=process_autonn_cl, args=(userid, project_id))
-        pr_id = get_process_id()
+        pr_id = get_process_id(PROCESSES)
         PROCESSES[pr_id] = pr
         PROCESSES[pr_id].start()
 
@@ -138,13 +135,10 @@ def resume(request):
 
         if str(info.process_id) in PROCESSES:
             print(f"[AutoNN_CL GET/resume] Terminating previous process #{info.process_id}")
-            zombie_process = PROCESSES.pop(str(info.process_id))
-            if zombie_process.is_alive():
-                zombie_process.terminate()
-                zombie_process.join()
+            terminate_process(PROCESSES, info.process_id)
 
         pr = mp.Process(target=process_autonn_cl, args=(userid, project_id))
-        pr_id = get_process_id()
+        pr_id = get_process_id(PROCESSES)
         PROCESSES[pr_id] = pr
         PROCESSES[pr_id].start()
 
@@ -234,24 +228,8 @@ def status_report(userid, project_id, status="success"):
     """
     Report status to project manager when the autonn_cl process ends
     """
-    try:
-        url = 'http://projectmanager:8085/status_report'
-        headers = {'Content-Type': 'text/plain'}
-        payload = {
-            'container_id': "autonn_cl",
-            'user_id': userid,
-            'project_id': project_id,
-            'status': status
-        }
-        response = requests.get(url, headers=headers, params=payload)
-        print(f"[AutoNN_CL status_report] report = {status}, response = {response.status_code}")
-
-        info = Info.objects.get(userid=userid, project_id=project_id)
-        info.status = status
-        info.process_id = ''
-        info.save()
-    except Exception as e:
-        print(f"[AutoNN_CL status_report] exception: {e}")
+    _shared_status_report("autonn_cl", userid, project_id, Info,
+                          report_status=status)
 
 
 def process_autonn_cl(userid, project_id):
@@ -292,16 +270,6 @@ def process_autonn_cl(userid, project_id):
         info.model_viz = "not ready"
         info.save()
         status_report(userid, project_id, "failed")
-
-
-def get_process_id():
-    """
-    Assign a new random number to a process
-    """
-    while True:
-        pr_num = str(random.randint(100000, 999999))
-        if pr_num not in PROCESSES:
-            return pr_num
 
 
 def synchronize_project_manager_db(user):

@@ -6,7 +6,6 @@ import django
 django.setup()
 import multiprocessing as mp
 import yaml
-import random
 
 from rest_framework.views import APIView
 from rest_framework.decorators import api_view
@@ -18,6 +17,9 @@ from pathlib import Path
 
 from . import models
 from batch_test.batch_size_test import run_batch_test
+
+from tango_shared.process_utils import get_process_id
+from tango_shared.status_utils import status_report as _shared_status_report
 
 
 PREFIX = '[ BMS ]'
@@ -130,7 +132,7 @@ def start(request):
 
         pr = mp.Process(target=bms_process, args=(proj_info_yaml, userid, project_id), daemon=True)
 
-        pr_id = get_process_id()
+        pr_id = get_process_id(PROCESSES, id_min=10000, id_max=99999)
         PROCESSES[pr_id] = pr
         PROCESSES[pr_id].start()
         print(f'{len(PROCESSES)}-th process is starting')
@@ -209,28 +211,8 @@ def status_request(request):
 
 
 def status_report(userid, project_id, status="success"):
-    try:
-        url = 'http://projectmanager:8085/status_report'
-        headers = {
-            'Content-Type' : 'text/plain'
-        }
-        payload = {
-            'container_id' : "bms",
-            'user_id' : userid,
-            'project_id' : project_id,
-            'status' : status
-        }
-        response = requests.get(url, headers=headers, params=payload)
-
-        bmsinfo = models.Info.objects.get(userid=userid, project_id=project_id)
-        bmsinfo.status = "completed"
-        bmsinfo.save()
-
-        print(f"[ BMS - STATUS REPORT ] USER ID: {userid}, PROJECT ID: {project_id}")
-
-    except Exception as e:
-        print("An error occurs when BMS reports a project status")
-        print(e)
+    _shared_status_report("bms", userid, project_id, models.Info,
+                          report_status=status)
 
 
 def bms_process(yaml_path, userid, project_id):
@@ -308,14 +290,7 @@ def get_user_requirements(userid, projid):
     return proj_info_yaml_path
 
 
-def get_process_id():     # Assign Blank Process Number
-    while True:
-        pr_num = str(random.randint(10000, 99999))
-        try:
-            temp = PROCESSES[pr_num]
-        except KeyError:
-            break
-    return pr_num
+
 
 
 @api_view(['GET'])
@@ -389,7 +364,7 @@ def start_api(request):
         target_yaml = get_user_requirements(userid, project_id)
 
         pr = mp.Process(target = queue_bms, args=(userid, project_id))
-        pr_id = get_process_id()
+        pr_id = get_process_id(PROCESSES, id_min=10000, id_max=99999)
 
         PROCESSES[pr_id] = pr
         print(f'{len(PROCESSES)}-th process is starting')

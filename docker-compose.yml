@@ -108,6 +108,7 @@ services:
                 - video
     volumes:
       - ./autonn/autonn:/source
+      - ./tango_shared:/source/tango_shared
       - shared:/shared
     hostname: autonn
     ports:
@@ -140,6 +141,7 @@ services:
                   - video
       volumes:
         - ./autonn_cl/autonn_cl:/source
+        - ./tango_shared:/source/tango_shared
         - shared:/shared
       hostname: autonn-cl
       ports:
@@ -171,6 +173,7 @@ services:
   #   hostname: bms
   #   volumes:
   #     - ./base_model_select:/source
+  #     - ./tango_shared:/source/tango_shared
   #     - shared:/shared
   #   ports:
   #     - "8081:8081"

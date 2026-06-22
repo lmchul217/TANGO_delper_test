@@ -9,7 +9,6 @@ import requests
 import shutil
 import multiprocessing
 import yaml
-import random
 
 from django.shortcuts import render
 from django.http import HttpResponse
@@ -23,6 +22,10 @@ from . import models
 from .resnet_utils import train
 
 from typing import Dict, List, Tuple
+
+from tango_shared.process_utils import get_process_id
+from tango_shared.status_utils import status_report as _shared_status_report
+from tango_shared.project_utils import get_user_requirements, exp_num_check
 
 PROCESSES = {}
 
@@ -79,7 +82,7 @@ def start(request):
     print(data_yaml, proj_yaml)
 
     pr = multiprocessing.Process(target=process_resnet, args=(userid, project_id, data_yaml, proj_yaml))
-    pr_id = get_process_id()
+    pr_id = get_process_id(PROCESSES)
     PROCESSES[pr_id] = pr
     print(f"{len(PROCESSES)}-th process is starting")
     PROCESSES[pr_id].start()
@@ -162,43 +165,10 @@ def status_request(request):
         return Response(nasinfo.status, status=200, content_type="text/plain")
 
 
-def get_user_requirements(userid, projid):
-    """get requirements(dataset, project) from user/project id"""
-    common_root = Path("/shared/common/")
-    proj_path = common_root / userid / projid
-    proj_yaml_path = proj_path / "project_info.yaml"
-
-    with open(proj_yaml_path, "r") as f:
-        proj_info = yaml.safe_load(f)
-    dataset_on_proj = proj_info["dataset"]
-    if os.path.isdir("/shared/datasets/" + dataset_on_proj):
-        dataset_yaml_path = Path("/shared/datasets/") / dataset_on_proj / "dataset.yaml"
-    else:
-        print(f"There is no /shared/datasets/{dataset_on_proj}. Instead COCO dataset will be used.")
-        dataset_yaml_path = Path("/shared/datasets/coco/") / "dataset.yaml"
-
-    return dataset_yaml_path, proj_yaml_path
-
-
 def status_report(userid, project_id, status="success"):
     """report status to Project Manager"""
-    try:
-        url = "http://projectmanager:8085/status_report"
-        headers = {"Content-Type": "text/plain"}
-        payload = {
-            "container_id": "autonn-resnet",  # 추후 autonn_resnet로 변경 필요
-            "user_id": userid,
-            "project_id": project_id,
-            "status": status,
-        }
-        response = requests.get(url, headers=headers, params=payload)
-
-        nasinfo = models.Info.objects.get(userid=userid, project_id=project_id)
-        nasinfo.status = "completed"
-        nasinfo.save()
-        print(f"status_report function:{nasinfo.status}")
-    except BaseException as e:
-        print(e)
+    _shared_status_report("autonn-resnet", userid, project_id, models.Info,
+                          report_status=status)
 
 
 def process_resnet(userid, project_id, data_yaml, proj_yaml):
@@ -315,24 +285,4 @@ def create_nn_info(src_info_path: str, final_info_path: str, final_pt_path: str,
         yaml.dump(nn_info, file, default_flow_style=False)
 
 
-def exp_num_check(proj_path):
-    """project number check"""
-    current_filelist = os.listdir(proj_path)
-    exp_num_list = []
-    for filename in current_filelist:
-        if "exp" in filename[:3]:
-            exp_num_list.append(int(filename.split("_")[0][3:]))
-    if len(exp_num_list) == 0:
-        return 0
-    else:
-        return max(exp_num_list) + 1
 
-def get_process_id():
-    """Assign Blank Process Number"""
-    while True:
-        pr_num = str(random.randint(100000, 999999))
-        try:
-            temp = PROCESSES[pr_num]
-        except KeyError:
-            break
-    return pr_num

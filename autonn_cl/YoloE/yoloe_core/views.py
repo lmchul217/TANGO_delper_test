@@ -5,7 +5,6 @@ import requests
 import shutil
 import multiprocessing
 import yaml
-import random
 
 from django.shortcuts import render
 from django.http import HttpResponse
@@ -18,6 +17,10 @@ import argparse
 from .yolov7_utils.train import run_yolo
 from .yolov7_utils.export import export_main
 from . import models
+
+from tango_shared.process_utils import get_process_id
+from tango_shared.status_utils import status_report as _shared_status_report
+from tango_shared.project_utils import get_user_requirements, exp_num_check, make_directory
 
 
 PROCESSES = {}
@@ -76,7 +79,7 @@ def start(request):
     print(data_yaml, proj_yaml)
 
     pr = multiprocessing.Process(target = process_yolo, args=(userid, project_id, data_yaml, proj_yaml))
-    pr_id = get_process_id()
+    pr_id = get_process_id(PROCESSES)
     PROCESSES[pr_id] = pr
     print(f'{len(PROCESSES)}-th process is starting')
     PROCESSES[pr_id].start()
@@ -147,51 +150,9 @@ def status_request(request):
         return Response("ready", status=200, content_type='text/plain')
 
 
-def get_user_requirements(userid, projid):
-    common_root = Path('/shared/common/')
-    proj_path = common_root / userid / projid
-    proj_yaml_path = proj_path / 'project_info.yaml' # 'target.yaml'
-
-    ##### Previous Code #####
-    # dataset_yaml_path = Path('/shared/datasets/') / 'dataset.yaml'
-
-    ##### Changed Code #####
-    with open(proj_yaml_path, 'r') as f:
-        proj_info = yaml.safe_load(f)
-    dataset_on_proj = proj_info['dataset']
-    if os.path.isdir('/shared/datasets/' + dataset_on_proj):
-        dataset_yaml_path = Path('/shared/datasets/') / dataset_on_proj / 'dataset.yaml'
-    else:
-        print(f'There is no /shared/datasets/{dataset_on_proj}. Instead COCO dataset will be used.')
-        dataset_yaml_path = Path('/shared/datasets/coco/') / 'dataset.yaml'
-
-    return dataset_yaml_path, proj_yaml_path
-
-
 def status_report(userid, project_id, status="success"):
-    try:
-        url = 'http://projectmanager:8085/status_report'
-        headers = {
-            'Content-Type' : 'text/plain'
-        }
-        payload = {
-            'container_id' : "yoloe",
-            'user_id' : userid,
-            'project_id' : project_id,
-            'status' : status
-        }
-        response = requests.get(url, headers=headers, params=payload)
-        print(response.text)
-
-        nasinfo = models.Info.objects.get(userid=userid,
-                                      project_id=project_id)
-        nasinfo.status = "completed"
-        nasinfo.save()
-        print(f"status_report function:{nasinfo.status}")
-        # PROCESSES.pop(str(nasinfo.process_id))
-        # print(f'report func: {threading.current_thread()}')
-    except BaseException as e:
-        print(e)
+    _shared_status_report("yoloe", userid, project_id, models.Info,
+                          report_status=status)
 
 
 def process_yolo(userid, project_id, data_yaml, proj_yaml):
@@ -295,16 +256,7 @@ def create_nn_info(
         yaml.dump(nn_info, f, default_flow_style=False)
 
 
-def exp_num_check(proj_path):
-    current_filelist = os.listdir(proj_path)
-    exp_num_list = []
-    for filename in current_filelist:
-        if 'exp' in filename[:3]:
-            exp_num_list.append(int(filename.split('_')[0][3:]))
-    if len(exp_num_list)==0:
-        return 0
-    else:
-        return max(exp_num_list)+1
+
 
 
 @api_view(['GET'])
@@ -344,19 +296,4 @@ def get_ready_for_test(request):
         print(e)
 
 
-def make_directory(path_list):
-    path = Path('')
-    for path_temp in path_list:
-        path = path / path_temp
-        if not os.path.isdir(path):
-            os.mkdir(path)
 
-
-def get_process_id():     # Assign Blank Process Number
-    while True:
-        pr_num = str(random.randint(100000, 999999))
-        try:
-            temp = PROCESSES[pr_num]
-        except KeyError:
-            break
-    return pr_num
