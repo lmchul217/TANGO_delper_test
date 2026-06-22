@@ -1,5 +1,6 @@
 import os
 import json
+import logging
 import math
 import random
 import socket
@@ -21,6 +22,8 @@ from .load_targets import convert_image_to_base64
 from .models import Target
 
 from django.db.models import Case, When, Value, IntegerField
+
+logger = logging.getLogger(__name__)
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
@@ -66,8 +69,12 @@ def target_create(request):
 
         return Response(status=200)
 
+    except KeyError as e:
+        logger.warning("target_create - missing field: %s", e)
+        return Response({'error': f'Missing required field: {e}'}, status=400)
     except Exception as e:
-        print(e)
+        logger.exception("target_create - unexpected error")
+        return Response({'error': 'Internal server error'}, status=500)
 
 
 # 타겟 조회 (리스트)
@@ -124,7 +131,8 @@ def target_read(request):
         return HttpResponse(json.dumps(data_list))
 
     except Exception as e:
-        print(e)
+        logger.exception("target_read - unexpected error")
+        return Response({'error': 'Internal server error'}, status=500)
 
 
 # 타겟 수정
@@ -165,8 +173,15 @@ def target_update(request):
 
         return Response(status=200)
 
+    except Target.DoesNotExist:
+        logger.warning("target_update - target not found: id=%s", request.data.get('id'))
+        return Response({'error': 'Target not found'}, status=404)
+    except KeyError as e:
+        logger.warning("target_update - missing field: %s", e)
+        return Response({'error': f'Missing required field: {e}'}, status=400)
     except Exception as e:
-        print(e)
+        logger.exception("target_update - unexpected error")
+        return Response({'error': 'Internal server error'}, status=500)
 
 
 # 타겟 삭제
@@ -192,8 +207,15 @@ def target_delete(request):
 
         return Response(status=200)
 
+    except Target.DoesNotExist:
+        logger.warning("target_delete - target not found: id=%s", request.data.get('id'))
+        return Response({'error': 'Target not found'}, status=404)
+    except KeyError as e:
+        logger.warning("target_delete - missing field: %s", e)
+        return Response({'error': f'Missing required field: {e}'}, status=400)
     except Exception as e:
-        print(e)
+        logger.exception("target_delete - unexpected error")
+        return Response({'error': 'Internal server error'}, status=500)
 
 # Target 정보 조회
 @api_view(['GET', 'POST'])

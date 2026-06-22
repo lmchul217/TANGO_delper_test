@@ -6,6 +6,7 @@ Todo:
 
 """
 
+import logging
 import os
 import json
 import shutil
@@ -22,6 +23,8 @@ from oauth2_provider.contrib.rest_framework import OAuth2Authentication
 
 from .models import Project, WorkflowOrder, AutonnStatus
 from targets.models import Target
+
+logger = logging.getLogger(__name__)
 
 from django.forms.models import model_to_dict
 from django.db.models import Model, ManyToOneRel
@@ -58,9 +61,8 @@ def nested_model_delete(model):
             model.delete()
         return
     except Exception as error:
-        print("nested_model_delete error")
-        print(error)
-        return 
+        logger.exception("nested_model_delete error for model=%s", type(model).__name__)
+        raise
 
 def related_model_to_dict(model):
     model_dict =  {}
@@ -145,10 +147,10 @@ def init_autonn_status(project_info):
 
             return related_model_to_dict(autonn_status)
         except Exception as error:
-            print(error)
+            logger.exception("init_autonn_status - failed to create AutonnStatus for project=%s", project_info.id)
             return None
     except Exception as error:
-        print(error)
+        logger.exception("init_autonn_status - unexpected error for project=%s", project_info.id)
         return None
 
 def delete_autonn_status(project_info):
@@ -1028,12 +1030,15 @@ def project_delete(request):
        
         project_path = os.path.join(root_path, f"shared/common/{request.user}/{request.data['id']}")
         shutil.rmtree(project_path)
+
+        return Response(status=200)
+
+    except Project.DoesNotExist:
+        logger.warning("project_delete - project not found: id=%s", request.data.get('id'))
+        return Response({'error': 'Project not found'}, status=404)
     except Exception as error:
-        print("project_delete error")
-        print(error)
-    
-    
-    return Response(status=200)
+        logger.exception("project_delete error")
+        return Response({'error': 'Internal server error'}, status=500)
 
 # Project 정보 조회
 @api_view(['GET', 'POST'])
@@ -1204,8 +1209,8 @@ def project_update(request):
         return Response(status=200)
 
     except Exception as e:
-        print('error')
-        print(e)
+        logger.exception("project_update - unexpected error")
+        return Response({'error': 'Internal server error'}, status=500)
 
 def create_segmentation_project_yaml(user_id, project_id, project_data):
     """

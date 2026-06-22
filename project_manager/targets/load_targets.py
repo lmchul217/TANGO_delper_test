@@ -1,4 +1,5 @@
 import base64
+import logging
 import mimetypes
 import os
 import pandas as pd
@@ -9,6 +10,8 @@ from django.core.exceptions import ObjectDoesNotExist
 
 from .models import Target
 from datetime import datetime
+
+logger = logging.getLogger(__name__)
 
 
 
@@ -58,9 +61,7 @@ def load_targets():
             target.save()
             # print(str(target['target_name']) + " target 생성 완료")
         except Exception as e:
-            print("기본 타겟 생성 중 예상치 못한 오류")
-            print(e)
-            print("--------------------------------------------------------------------")
+            logger.exception("load_targets - unexpected error while creating target: %s", target.get('target_name', 'unknown'))
 
 
 
@@ -78,7 +79,7 @@ def convert_image_to_base64(image_path):
             mime_type, _ = mimetypes.guess_type(image_path)
             return f"data:{mime_type};base64,{encoded_string}"
     except Exception as e:
-        print(f"이미지 변환 중 오류가 발생했습니다: {e}")
+        logger.error("convert_image_to_base64 - failed for path=%s: %s", image_path, e)
         return None
     
 def convert_xlsx_to_json(xlsx_path):

@@ -1,3 +1,4 @@
+import logging
 import os
 import random
 import warnings
@@ -15,6 +16,8 @@ from .serializers import InfoSerializer, NodeSerializer, EdgeSerializer, PthSeri
 # Dependencies need to be properly installed in production environment
 from .tango.main.select import run_autonn_cl  
 # from .tango.main.visualize import export_pth, export_yml
+
+logger = logging.getLogger(__name__)
 
 DEBUG = False
 PROCESSES = {}
@@ -320,8 +323,8 @@ def synchronize_project_manager_db(user):
                     if PROCESSES[str(i.process_id)].is_alive():
                         process_done = PROCESSES.pop(str(i.process_id))
                         process_done.terminate()
-                except:
-                    pass
+                except (KeyError, AttributeError) as e:
+                    logger.debug("synchronize_project_manager_db - process cleanup skipped: %s", e)
                 try:
                     pth = Pth.objects.get(userid=uid, project_id=pid)
                     pth.delete()
