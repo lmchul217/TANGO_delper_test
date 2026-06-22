@@ -1,3 +1,4 @@
+import logging
 import os
 import requests
 import docker
@@ -5,6 +6,8 @@ import docker
 import shutil
 import json
 import textwrap
+
+logger = logging.getLogger(__name__)
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 root_path = os.path.dirname(os.path.dirname(BASE_DIR))
@@ -56,8 +59,7 @@ def call_api_handler(container, path, user_id, project_id, target_info):
         return result
     
     except Exception as error:
-        print('request_handler - error : ' + str(error))
-        # return None
+        logger.exception("call_api_handler - error for container=%s path=%s", container, path)
         raise
 
 def call_container_api(host, path, user_id, project_id):
@@ -90,7 +92,7 @@ def call_container_api(host, path, user_id, project_id):
         print_roundtrip_text = print_roundtrip(response, path, host)
         return json.dumps({'response': str(response.content, 'utf-8').replace('"',''), 'request_info': str(print_roundtrip_text)})
     except Exception:
-        print("CALL ERROR ---------------------------------------")
+        logger.exception("call_container_api - error for host=%s path=%s", host, path)
         raise
 
 #endregion

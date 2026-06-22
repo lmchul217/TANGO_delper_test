@@ -1,3 +1,4 @@
+import logging
 import os
 import glob
 import json
@@ -21,6 +22,8 @@ import zipfile
 import shutil
 
 from .enums import DATASET_STATUS
+
+logger = logging.getLogger(__name__)
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 root_path = os.path.dirname(os.path.dirname(BASE_DIR))
@@ -398,7 +401,8 @@ def download_coco(request):
         thread_1.start()
         return HttpResponse(json.dumps({'status': 200}))
     except Exception as e:
-        print(e)
+        logger.exception("download_coco - unexpected error")
+        return HttpResponse(json.dumps({'status': 500, 'error': str(e)}), status=500)
 
 def download_coco_handler(is_train, is_val, is_test, is_segments, is_sama):
     coco_script_file_path = COMMON_DATASET_INFO["COCO"]["script_path"]
@@ -462,7 +466,8 @@ def download_imagenet(request):
         thread_1.start()
         return HttpResponse(json.dumps({'status': 200}))
     except Exception as e:
-        print(e)
+        logger.exception("download_imagenet - unexpected error")
+        return HttpResponse(json.dumps({'status': 500, 'error': str(e)}), status=500)
 
 def download_imagenet_handler(is_train, is_val):
     imagenet_script_file_path = COMMON_DATASET_INFO["IMAGE_NET"]["script_path"]
@@ -510,7 +515,8 @@ def download_voc(request):
         thread_1.start()
         return HttpResponse(json.dumps({'status': 200}))
     except Exception as e:
-        print(e)
+        logger.exception("download_voc - unexpected error")
+        return HttpResponse(json.dumps({'status': 500, 'error': str(e)}), status=500)
 
 def download_voc_handler():
     voc_script_file_path = COMMON_DATASET_INFO["VOC"]["script_path"]
@@ -558,7 +564,8 @@ def download_chest_xray_dataset(request):
         thread_1.start()
         return HttpResponse(json.dumps({'status': 200}))
     except Exception as e:
-        print(e)
+        logger.exception("download_chest_xray_dataset - unexpected error")
+        return HttpResponse(json.dumps({'status': 500, 'error': str(e)}), status=500)
 
 def download_chest_xray_handler(user_id):
     api = authenticate_kaggle(user_id)

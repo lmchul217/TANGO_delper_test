@@ -7,6 +7,7 @@ Todo:
 """
 
 import json
+import logging
 import socket
 import requests
 import oauthlib.oauth2
@@ -31,6 +32,8 @@ from oauth2_provider.views.application import ApplicationRegistration
 from .models import Oauth2ProviderApplication, UserSetting
 from oauthlib.common import generate_token
 from oauth2_provider.models import AbstractApplication
+
+logger = logging.getLogger(__name__)
 
 
 class UserViewSet(viewsets.ModelViewSet):
@@ -185,8 +188,8 @@ def login(request):
                 return Response({'result': True, 'content': content})
 
     except Exception as e:
-        print(e)
-        return Response(status=500)
+        logger.exception("login - unexpected error")
+        return Response({'error': 'Internal server error'}, status=500)
 
 
 # 로그 아웃
@@ -231,7 +234,8 @@ def logout(request):
         return Response(status=200)
 
     except Exception as e:
-        print(e)
+        logger.exception("logout - unexpected error")
+        return Response({'error': 'Internal server error'}, status=500)
 
 
 # 회원 가입
@@ -257,10 +261,14 @@ def signup(request):
         user_setting = UserSetting(user = request.data['id'])
         user_setting.save()
 
-    except Exception as e:
-        print(e)
+        return Response(status=200)
 
-    return Response(status=200)
+    except KeyError as e:
+        logger.warning("signup - missing field: %s", e)
+        return Response({'error': f'Missing required field: {e}'}, status=400)
+    except Exception as e:
+        logger.exception("signup - unexpected error")
+        return Response({'error': 'Internal server error'}, status=500)
 
 
 # ID 중복 체크
