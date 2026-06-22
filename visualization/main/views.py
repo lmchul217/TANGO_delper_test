@@ -1,6 +1,7 @@
 """
 high level support for doing this and that.
 """
+import ast
 import os
 import random
 import string
@@ -277,32 +278,8 @@ def pthlist(request):
                 params_ = {}
                 str_param = str_params.split('\n')
                 for p in str_param:
-                    try:
-                        eval_params_ = eval("{"+p+"}")
-                    except:
-                        # print(p)
-                        p_key, p_value = p.split(': ') # [0] key [1] value
-                        if 'LeakyReLU' in p_value:
-                            p_value = f"nn.{p_value}"
-                            eval_params_ = eval("{"+p_key+": "+p_value+"}")
-                        elif isinstance(p_value, str):
-                            # print(f"---{p_key}---{p_value}---")
-                            p_key = p_key.strip()
-                            p_value = p_value.strip()
-                            # print(f"---{p_key}---{p_value}---")
-                            p_key = p_key.replace("'","")
-                            p_value = p_value.replace("'", "")
-                            # print(f"---{p_key}---{p_value}---")
-                            eval_params_[p_key.strip("'")] = p_value
-                        else:
-                            print("forced to convert string-to-dictionary")
-                            p_key.strip()
-                            p_value.strip()
-                            p_key = p_key.replace("'","")
-                            p_value = p_value.replace("'", "")
-                            eval_params_[p_key] = p_value
-                    finally:
-                        params_.update(eval_params_)
+                    eval_params_ = _safe_parse_param(p)
+                    params_.update(eval_params_)
 
                 args_ = []
                 if module_ == 'Conv2d':
@@ -1448,6 +1425,45 @@ class RunningView(viewsets.ModelViewSet):
 #         print("Stop queryset")
 
 
+_NN_MODULE_ALLOWLIST = {
+    'LeakyReLU': nn.LeakyReLU,
+    'ReLU': nn.ReLU,
+    'ReLU6': nn.ReLU6,
+    'GELU': nn.GELU,
+    'Sigmoid': nn.Sigmoid,
+    'SiLU': nn.SiLU,
+    'Mish': nn.Mish,
+    'Tanh': nn.Tanh,
+    'Softmax': nn.Softmax,
+}
+
+
+def _safe_parse_param(param_str):
+    """Safely parse a 'key: value' parameter string without eval()."""
+    param_str = param_str.strip()
+    if not param_str:
+        return {}
+    try:
+        return ast.literal_eval("{" + param_str + "}")
+    except (ValueError, SyntaxError):
+        pass
+    if ': ' not in param_str:
+        return {}
+    p_key, p_value = param_str.split(': ', 1)
+    p_key = p_key.strip().strip("'\"")
+    p_value = p_value.strip().strip("'\"")
+    for mod_name, mod_cls in _NN_MODULE_ALLOWLIST.items():
+        if mod_name in p_value:
+            try:
+                return {p_key: ast.literal_eval(p_value)}
+            except (ValueError, SyntaxError):
+                return {p_key: mod_cls()}
+    try:
+        return {p_key: ast.literal_eval(p_value)}
+    except (ValueError, SyntaxError):
+        return {p_key: p_value}
+
+
 def make_branches(get_node, get_edge):
     '''
     make a graph with nodes and edges and export pytorch model from the graph
@@ -1460,39 +1476,11 @@ def make_branches(get_node, get_edge):
             format(**node.__dict__).replace("\n", '>')
         # print(f"{params_string}")
 
-        # tenace -------------------------------------------------------------->
-        # workaround to avoid eval() error when a value is string or nn.Module
         params_dict = {}
         params_ = params_string.split('>')
         for p in params_:
-            try:
-                eval_params_ = eval("{"+p+"}")
-            except:
-                # print(p)
-                p_key, p_value = p.split(': ') # [0] key [1] value
-                if 'LeakyReLU' in p_value:
-                    p_value = f"nn.{p_value}"
-                    eval_params_ = eval("{"+p_key+": "+p_value+"}")
-                elif isinstance(p_value, str):
-                    # print(f"---{p_key}---{p_value}---")
-                    p_key = p_key.strip()
-                    p_value = p_value.strip()
-                    # print(f"---{p_key}---{p_value}---")
-                    p_key = p_key.replace("'","")
-                    p_value = p_value.replace("'", "")
-                    # print(f"---{p_key}---{p_value}---")
-                    eval_params_[p_key.strip("'")] = p_value
-                else:
-                    print("forced to convert string-to-dictionary")
-                    p_key.strip()
-                    p_value.strip()
-                    p_key = p_key.replace("'","")
-                    p_value = p_value.replace("'", "")
-                    eval_params_[p_key] = p_value
-            finally:
-                params_dict.update(eval_params_)
-        # print(f"{params_dict}")
-        # tenace <--------------------------------------------------------------
+            eval_params_ = _safe_parse_param(p)
+            params_dict.update(eval_params_)
 
         # pylint: disable-msg=bad-option-value, eval-used
         graph.addnode(CNode("{order}".format(**node.__dict__),
@@ -1518,9 +1506,12 @@ def post_sorted_id(get_node, get_edge):
         params_string = "{parameters}". \
             format(**node.__dict__).replace("\n", ',')
         # pylint: disable-msg=bad-option-value, eval-used
+        parsed_params = {}
+        for p_item in params_string.split(','):
+            parsed_params.update(_safe_parse_param(p_item))
         graph.addnode(CNode("{order}".format(**node.__dict__),
                             type_="{layer}".format(**node.__dict__),
-                            params=eval("{" + params_string + "}")))
+                            params=parsed_params))
     for edge in get_edge:
         # pylint: disable-msg=bad-option-value, consider-using-f-string
         graph.addedge(CEdge("{prior}".format(**edge.__dict__),

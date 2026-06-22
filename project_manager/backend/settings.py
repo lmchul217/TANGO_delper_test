@@ -11,6 +11,7 @@ https://docs.djangoproject.com/en/3.2/ref/settings/
 """
 import os
 from pathlib import Path
+from django.core.management.utils import get_random_secret_key
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -20,27 +21,27 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # See https://docs.djangoproject.com/en/3.2/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-9mzdp6rd_q2&x^@qph9u$a7x!hqz1ndore@#g8t6kf#8x%-73-'
+SECRET_KEY = os.environ.get('DJANGO_SECRET_KEY', get_random_secret_key())
 
 # SECURITY WARNING: don't run with debug turned on in production!
 # DEBUG = True
 DEBUG = False
 
-ALLOWED_HOSTS = ['0.0.0.0', '*']
+ALLOWED_HOSTS = os.environ.get('DJANGO_ALLOWED_HOSTS', '0.0.0.0,localhost').split(',')
 
 CORS_ALLOW_CREDENTIALS = True
-CORS_ORIGIN_ALLOW_ALL = True
+CORS_ORIGIN_ALLOW_ALL = os.environ.get('CORS_ORIGIN_ALLOW_ALL', 'False').lower() == 'true'
 
-# CORS_ORIGIN_WHITELIST =[
-#     'http://0.0.0.0:3000',  # project_manager - frontend
-#     'http://0.0.0.0:8081',  # bms
-#     'http://0.0.0.0:8091',  # viz2Code
-#     'http://0.0.0.0:8888',  # code gen
-#     'http://0.0.0.0:8087',  # autonn bb
-#     'http://0.0.0.0:8089',  # autonn nk
-#     'http://0.0.0.0:8088',  # cloud deployS
-#     'http://0.0.0.0:8891',  # onDevice deploy
-# ]
+CORS_ORIGIN_WHITELIST = os.environ.get('CORS_ORIGIN_WHITELIST', ','.join([
+    'http://0.0.0.0:3000',  # project_manager - frontend
+    'http://0.0.0.0:8081',  # bms
+    'http://0.0.0.0:8091',  # viz2Code
+    'http://0.0.0.0:8888',  # code gen
+    'http://0.0.0.0:8087',  # autonn bb
+    'http://0.0.0.0:8089',  # autonn nk
+    'http://0.0.0.0:8088',  # cloud deploy
+    'http://0.0.0.0:8891',  # onDevice deploy
+])).split(',')
 
 CORS_ALLOW_METHODS = [
     'GET',
@@ -164,7 +165,6 @@ AUTH_PASSWORD_VALIDATORS = [
 REST_FRAMEWORK = {
 
     'DEFAULT_PERMISSION_CLASSES': (
-        'rest_framework.permissions.AllowAny',          # 모든 사용자 권한
         'rest_framework.permissions.IsAuthenticated',   # 인증된 사용자 권한
     ),
     'DEFAULT_AUTHENTICATION_CLASSES': (
